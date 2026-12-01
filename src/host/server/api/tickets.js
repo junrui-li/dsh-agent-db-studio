@@ -559,6 +559,12 @@ function _exportCell(value) {
   return value
 }
 
+/** 批量行（二维数组）→ JSON 安全值。必须逐 cell 转换；整行再包一层会
+ * 让落盘 JSON 多一层嵌套，前端下载菜单会把整行当成一个单元格。 */
+export function _jsonableRows(rows) {
+  return rows.map((rowValues) => rowValues.map((value) => toJsonable(value)))
+}
+
 /** 导出工单执行：SELECT 分批流式取数 → 逐批落 <dataDir>/exports/。
  * 只读路径，不走 executeInTransaction（无快照/回滚语义）；EXPLAIN 体检只记录不拦截；
  * 脱敏管线与 runStatements 同序（JSON 化之前按批掩码，§3.7）。行数上限 exportMaxRows；
@@ -610,7 +616,7 @@ async function _executeExportTicket(ticket, actor) {
       if (masking && masking.enabled && maskCols.length) {
         rows = applyMasking(masking, maskCols, rows, statementSql)
       }
-      writer.writeBatch([rows.map((value) => toJsonable(value))])
+      writer.writeBatch(_jsonableRows(rows))
       totalRows += 1
       batchCount = Math.ceil(totalRows / batchSize)
     }, (fields) => {

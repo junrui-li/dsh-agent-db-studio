@@ -18,6 +18,8 @@ export const DEFAULTS = {
   writeMode: 'ticket',
   maxRows: 500,
   timeout: 60,
+  /** 脱敏字段 AI 分析总预算（秒）：含拉基线/读 schema/模型生成；超时回退启发式基线。 */
+  aiMaskingTimeout: 60,
   /** 变更前快照单语句最大行数（V2.2）：<=0 关闭快照/撤销；超限的写标记「不可撤销」照常执行。 */
   undoMaxRows: 1000,
   /** undo_log / 快照文件保留条数（超过淘汰最旧）。 */
@@ -93,6 +95,9 @@ export function normalized(config, repoRoot = REPO_ROOT) {
   return {
     maxRows: toInteger(merged.maxRows, DEFAULTS.maxRows, { min: 1, max: 100_000, label: 'maxRows' }),
     timeout: toInteger(merged.timeout, DEFAULTS.timeout, { min: 1, max: 3600, label: 'timeout' }),
+    aiMaskingTimeout: toInteger(merged.aiMaskingTimeout, DEFAULTS.aiMaskingTimeout, {
+      min: 10, max: 3600, label: 'aiMaskingTimeout',
+    }),
     undoMaxRows: toInteger(merged.undoMaxRows, DEFAULTS.undoMaxRows, {
       min: 0, max: 10_000_000, label: 'undoMaxRows',
     }),

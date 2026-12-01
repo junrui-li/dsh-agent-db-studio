@@ -77,7 +77,11 @@ export function registerBrowserRoute(ctx, { settings, supervisor, backend, name 
   // 脱敏字段 AI 分析：llm / agentDefaultModel 是可选服务，缺了也不会让插件激活失败——
   // bridge 自己降级成基线回退，接口始终 200。
   // dataDir 用于诊断日志 host.log：模型/解析失败的真实原因落盘，响应里只带人话 error。
-  const ai = createAiBridge(ctx, { backend, dataDir: settings.dataDir })
+  const ai = createAiBridge(ctx, {
+    backend,
+    dataDir: settings.dataDir,
+    maskingTimeoutMs: settings.aiMaskingTimeout ? Number(settings.aiMaskingTimeout) * 1000 : undefined,
+  })
   // 语义层 AI 蒸馏（第 51 轮）：同一条诊断日志、同一套模型解析与降级。
   const distill = createDistillBridge(ctx, { backend, dataDir: settings.dataDir })
   // 插件卸载/热重载时把进行中的模型调用 abort 掉，别让旧 fiber 的调用挂在新路由上。

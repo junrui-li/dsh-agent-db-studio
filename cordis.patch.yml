@@ -20,6 +20,8 @@
         maxRows: 500
         # 查询超时（秒）。
         timeout: 60
+        # 脱敏字段「AI 分析」总预算（秒）：含拉基线、读 schema、模型生成；超时回退启发式基线。
+        aiMaskingTimeout: 600
         # 业务语义层（NL2SQL 资产）文档导入源目录；留空 = 关闭文档导入源（语义工具照常注册）。
         semanticLayerPath: ''
         # 语义资产单次返回正文的最大字符数。

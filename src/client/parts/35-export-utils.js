@@ -37,7 +37,15 @@
       if (typeof value === 'boolean') return value ? '1' : '0'
       if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'NULL'
       if (typeof value === 'bigint') return String(value)
-      let text = typeof value === 'string' ? value : String(value)
+      let text
+      if (typeof value === 'string') text = value
+      else {
+        try {
+          text = JSON.stringify(value)
+        } catch (error) {
+          text = String(value)
+        }
+      }
       text = text.replace(/\\/g, '\\\\')
         .replace(/'/g, "''")
         .replace(/\r/g, '\\r')

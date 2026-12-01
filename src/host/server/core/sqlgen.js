@@ -76,9 +76,23 @@ export function renderValue(v) {
     const s = v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
     return `'${s}'`
   }
-  if (typeof v === 'object' && typeof v.length === 'number') { // Buffer/TypedArray
+  if (ArrayBuffer.isView(v)) { // Buffer/TypedArray（数组也有 length，不能按 length 判断）
+    const hex = [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)]
+      .map((b) => b.toString(16).padStart(2, '0')).join('')
+    return `0x${hex}`
+  }
+  if (v instanceof ArrayBuffer) {
     const hex = [...new Uint8Array(v)].map((b) => b.toString(16).padStart(2, '0')).join('')
     return `0x${hex}`
+  }
+  if (typeof v === 'object') { // JSON 列对象/数组：预览按 JSON 文本展示，不走 [object Object]
+    let text
+    try {
+      text = JSON.stringify(v)
+    } catch {
+      text = String(v)
+    }
+    return `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
   }
   return `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }

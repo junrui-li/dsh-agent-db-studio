@@ -249,6 +249,9 @@
 .dbs-editor-wrap { position: relative; }
 /* 关键字单色高亮层（第 26/31 轮）：与 textarea 同框（stack + inset:0），高度恒等于 textarea
    （含 resize 拖拽跟随），不再按内容自然高把面板铺满；文字透明由本层着色 */
+/* 内容层（.dbs-editor-highlight-inner / .dbs-editor-gutter-inner）由 JS 用 transform 跟随滚动：
+   不能改回 scrollTop 同步——textarea 的横向滚动条占位使其视口比镜像层矮 10px，
+   滚到底部时 mirror 的 scrollTop 被钳制，可见文字与光标错开约半行（点行下半段落下一行） */
 /* stack 撑满 wrap 剩余高度（第 34 轮）：textarea 才能填满 region——第 31 轮 stack 是 block，
    textarea 高度塌成内容高，这正是「编辑器只剩一行」的根因之一 */
 .dbs-editor-stack { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }

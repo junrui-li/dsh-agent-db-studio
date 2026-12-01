@@ -56,6 +56,9 @@ async function _connect(info, db) {
     multipleStatements: false, // 多语句由 sqlsplit 拆分后逐条执行
     connectTimeout: config.CONNECT_TIMEOUT * 1000,
   })
+  // 空闲连接被服务端掐断时驱动会 emit 'error'（无命令在途，回调无处投递）；
+  // 没人监听就是未处理的 EventEmitter error，会直接打崩进程。借出时另有探活。
+  conn.on('error', () => {})
   return new DbsConn(conn, timeout)
 }
 
@@ -259,6 +262,11 @@ export class DbsConn {
     await this._timeoutRace(this._conn.changeUser({ database: db }), '切库')
   }
 
+  /** 探活：池中闲置连接可能已被服务器 wait_timeout 掐断。 */
+  async ping() {
+    await this._timeoutRace(this._conn.ping(), '探活')
+  }
+
   async beginTransaction() {
     await this._conn.beginTransaction()
   }
@@ -283,6 +291,16 @@ export class DbsConn {
   get dead() {
     return this._dead
   }
+
+  /** 驱动层已不可用（fatal 错误/服务端断开/已 destroy）。
+   * 只看 _dead 不够：其他调用方把 fatal 连接按「健康」还池时也不会标 _dead。 */
+  get closed() {
+    if (this._dead) return true
+    const raw = this._conn?.connection ?? this._conn
+    if (!raw) return true
+    const state = raw.state
+    return state === 'error' || state === 'disconnected'
+  }
 }
 
 /** 借连接。指纹不匹配时旧池作废。借出必设库：池连接可能带着
@@ -295,27 +313,49 @@ async function _borrow(cid, info, db) {
     entry = { fingerprint: fp, idle: [], info: { ...info } }
     _pools.set(cid, entry)
   }
-  if (entry.idle.length) {
+  // 闲置连接可能已被服务器掐断：逐条探活/切库，坏连接当场销毁再取下一条，
+  // 不能直接借出——否则 fatal 连接上的 selectDb 会抛 closed state 给上层。
+  while (entry.idle.length) {
     const conn = entry.idle.pop()
-    if (db) await conn.selectDb(db)
-    return conn
+    if (conn.dead || conn.closed === true) {
+      conn.destroy()
+      continue
+    }
+    try {
+      if (db) await conn.selectDb(db)
+      else await conn.ping()
+      return conn
+    } catch (error) {
+      conn.destroy()
+      if (!_isConnDead(error)) throw error
+    }
   }
   const conn = await _connect(info, db)
-  if (db) await conn.selectDb(db)
+  try {
+    if (db) await conn.selectDb(db)
+  } catch (error) {
+    conn.destroy()
+    throw error
+  }
   return conn
 }
 
 /** 连接已被判定为坏，绕过池直接新建（重试路径）。 */
 async function _retake(cid, info, db) {
   const conn = await _connect(info, db)
-  if (db) await conn.selectDb(db)
+  try {
+    if (db) await conn.selectDb(db)
+  } catch (error) {
+    conn.destroy()
+    throw error
+  }
   return conn
 }
 
-/** 还连接；broken 时销毁。池满（>= POOL_MAX）也销毁。 */
+/** 还连接；broken / 已死 / 驱动层已关闭时销毁。池满（>= POOL_MAX）也销毁。 */
 function _giveBack(cid, conn, broken = false) {
   if (!conn) return
-  if (broken || conn.dead) {
+  if (broken || conn.dead || conn.closed === true) {
     conn.destroy()
     return
   }

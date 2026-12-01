@@ -768,10 +768,10 @@ export async function collectModelText({ call, system, user, signal }) {
 /**
  * 建一个脱敏 AI 桥。一个插件实例一个，路由挂在 browser.js 的 /db-studio handler 里。
  * @param {object} ctx - Cordis 上下文（用到 llm / agentDefaultModel 两个可选服务）。
- * @param {{backend?:object, dataDir?:string}} deps - 后端 HTTP 客户端（拉基线/schema 用）与
- *   插件数据目录（诊断日志 host.log 落在这里）。都可缺省。
+ * @param {{backend?:object, dataDir?:string, maskingTimeoutMs?:number}} deps - 后端 HTTP 客户端（拉基线/schema 用）、
+ *   插件数据目录（诊断日志 host.log 落在这里）与 AI 分析总预算（缺省 MASKING_TIMEOUT_MS）。都可缺省。
  */
-export function createAiBridge(ctx, { backend, dataDir } = {}) {
+export function createAiBridge(ctx, { backend, dataDir, maskingTimeoutMs } = {}) {
   /** 进行中的模型调用：插件卸载时全部 abort。 */
   const inflight = new Set()
   /**
@@ -779,6 +779,10 @@ export function createAiBridge(ctx, { backend, dataDir } = {}) {
    * 面板显示不出来的细节（finish 原因、解析错误、截断长度）都能事后查。
    */
   const hostLog = createHostLogger(dataDir)
+  // AI 分析总预算（拉基线/读 schema/模型生成共用）：来自插件配置，非法/缺省时回退常量。
+  const maskingBudgetMs = Number.isFinite(maskingTimeoutMs) && maskingTimeoutMs > 0
+    ? maskingTimeoutMs
+    : MASKING_TIMEOUT_MS
 
 
   /**
@@ -807,7 +811,7 @@ export function createAiBridge(ctx, { backend, dataDir } = {}) {
     const timer = setTimeout(() => {
       timedOut = true
       controller.abort()
-    }, MASKING_TIMEOUT_MS)
+    }, maskingBudgetMs)
     timer.unref?.()
     inflight.add(controller)
     // 浏览器断开/关面板：只在响应没写完时算「客户端取消」。
@@ -839,14 +843,14 @@ export function createAiBridge(ctx, { backend, dataDir } = {}) {
       error: [baselineError, reason].filter(Boolean).join('；') || null,
     })
 
-    /** 被 abort（客户端断开/60s 超时/插件卸载）时统一收尾；返回 true = 已处理，调用方直接 return。 */
+    /** 被 abort（客户端断开/预算超时/插件卸载）时统一收尾；返回 true = 已处理，调用方直接 return。 */
     const abortHandled = () => {
       if (!controller.signal.aborted) return false
       hostLog('warn', 'masking.abort', { timedOut, clientGone })
       if (!clientGone) {
         jsonResult(res, 200, fallbackResult(
           timedOut
-            ? `AI 分析超时（${Math.round(MASKING_TIMEOUT_MS / 1_000)} 秒），已回退启发式基线`
+            ? `AI 分析超时（${Math.round(maskingBudgetMs / 1_000)} 秒），已回退启发式基线`
             : 'AI 分析已取消，已回退启发式基线',
         ))
       }

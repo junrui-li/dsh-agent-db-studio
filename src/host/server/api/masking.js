@@ -173,18 +173,18 @@ export function _columnsSql(database = '', table = '', keyword = '') {
   const conditions = [`TABLE_SCHEMA NOT IN ${_SYSTEM_SCHEMAS_SQL}`]
   const params = []
   if (database) {
-    conditions.push('TABLE_SCHEMA = %s')
+    conditions.push('TABLE_SCHEMA = ?')
     params.push(database)
   }
   if (table) {
-    conditions.push('TABLE_NAME = %s')
+    conditions.push('TABLE_NAME = ?')
     params.push(table)
   }
   if (keyword) {
     const pattern = _likePattern(keyword)
-    conditions.push("(LOWER(COLUMN_NAME) LIKE LOWER(%s) ESCAPE '\\\\'"
-      + " OR LOWER(TABLE_NAME) LIKE LOWER(%s) ESCAPE '\\\\'"
-      + " OR LOWER(COALESCE(COLUMN_COMMENT,'')) LIKE LOWER(%s) ESCAPE '\\\\')")
+    conditions.push("(LOWER(COLUMN_NAME) LIKE LOWER(?) ESCAPE '\\\\'"
+      + " OR LOWER(TABLE_NAME) LIKE LOWER(?) ESCAPE '\\\\'"
+      + " OR LOWER(COALESCE(COLUMN_COMMENT,'')) LIKE LOWER(?) ESCAPE '\\\\')")
     params.push(pattern, pattern, pattern)
   }
   const sql = 'SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT '

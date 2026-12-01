@@ -775,7 +775,7 @@ export async function loadSchema(conn, database = '') {
   const sql = database
     ? 'SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_COMMENT '
       + 'FROM information_schema.COLUMNS '
-      + "WHERE TABLE_SCHEMA=%s AND TABLE_SCHEMA NOT IN "
+      + 'WHERE TABLE_SCHEMA=? AND TABLE_SCHEMA NOT IN '
       + "('information_schema','mysql','performance_schema','sys') "
       + 'ORDER BY TABLE_NAME, ORDINAL_POSITION'
     : 'SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_COMMENT '

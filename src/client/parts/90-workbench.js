@@ -299,8 +299,8 @@
       const editorRef = useRef(null)
       const wrapRef = useRef(null)
       const mirrorRef = useRef(null)
-      const highlightRef = useRef(null)
-      const gutterRef = useRef(null)
+      const highlightInnerRef = useRef(null) // 高亮层内容（transform 跟随滚动，见 onScroll）
+      const gutterInnerRef = useRef(null)    // 行号内容（同上）
       const searchInputRef = useRef(null)   // 查找输入框（打开时焦点切进去）
       const searchMirrorRef = useRef(null)  // 查找镜像里的命中盒子（量位置滚进可视区）
       const caretRef = useRef(null)
@@ -1113,21 +1113,25 @@
         // 不会被内容撑爆（第 31 轮修复：此前 highlight 按内容自然高，长 SQL 直接铺满整屏）
         // 查找打开时按命中区间切分 tokens，命中段加 dbs-editor-match 标记（当前命中 is-active）
         h('div', { className: 'dbs-editor-stack' },
-          h('div', { className: 'dbs-editor-highlight', 'aria-hidden': 'true', ref: highlightRef,
+          h('div', { className: 'dbs-editor-highlight', 'aria-hidden': 'true',
             style: { paddingLeft: editorPadLeft } },
-            highlightSegments.map((seg, index) => {
-              if (typeof seg === 'string') return seg
-              if (seg.stmt) {
-                return h('span', {
-                  key: 'kw:' + index,
-                  className: 'dbs-sql-stmt'
-                    + (seg.stmt.first ? ' is-stmt-first' : '')
-                    + (seg.stmt.last ? ' is-stmt-last' : ''),
-                }, seg.children.map((child, childIndex) =>
-                  renderHlSpan(child, 'kw:' + index + ':' + childIndex)))
-              }
-              return renderHlSpan(seg, 'kw:' + index)
-            })),
+            h('div', { className: 'dbs-editor-highlight-inner', ref: highlightInnerRef },
+              highlightSegments.map((seg, index) => {
+                if (typeof seg === 'string') return seg
+                if (seg.stmt) {
+                  return h('span', {
+                    key: 'kw:' + index,
+                    className: 'dbs-sql-stmt'
+                      + (seg.stmt.first ? ' is-stmt-first' : '')
+                      + (seg.stmt.last ? ' is-stmt-last' : ''),
+                  }, seg.children.map((child, childIndex) =>
+                    renderHlSpan(child, 'kw:' + index + ':' + childIndex)))
+                }
+                return renderHlSpan(seg, 'kw:' + index)
+              }),
+              // 尾换行补偿：textarea 对 \n 结尾内容多渲染一个空行盒，pre 层会裁掉末尾换行；
+              // 补一个换行让镜像层与 textarea 的行盒数一致（scrollHeight 也相等）。
+              String(sql || '').endsWith('\n') ? '\n' : null)),
           h('textarea', {
           ref: editorRef,
           className: 'dbs-editor dbs-editor-text',
@@ -1148,23 +1152,26 @@
           },
           onScroll: event => {
             const target = event && event.currentTarget
-            if (target && highlightRef.current) {
-              highlightRef.current.scrollTop = target.scrollTop
-              highlightRef.current.scrollLeft = target.scrollLeft
+            // 高亮层/行号槽不能靠 scrollTop 跟随：textarea 的横向滚动条占 10px，
+            // 镜像层没有滚动条、视口比 textarea 高 10px，滚到底部时 scrollTop 被钳制，
+            // 可见文字比光标低 10px（点行下半段会落到下一行，划选/复制跟着错位）。
+            // transform 不参与滚动钳制，两个方向都严格等于 textarea 的偏移。
+            if (target && highlightInnerRef.current) {
+              highlightInnerRef.current.style.transform =
+                'translate(' + (-target.scrollLeft) + 'px, ' + (-target.scrollTop) + 'px)'
             }
-            // 行号槽纵向跟随编辑器滚动（第 35 轮）
-            if (target && gutterRef.current) {
-              gutterRef.current.scrollTop = target.scrollTop
+            if (target && gutterInnerRef.current) {
+              gutterInnerRef.current.style.transform = 'translateY(' + (-target.scrollTop) + 'px)'
             }
             if (completion) setCaretTick(value => value + 1)
           },
           onBlur: () => setCompletion(null),
           'aria-label': t('sql.hint'),
         }),
-          // 行号：1..N 竖排（white-space:pre 文本块，行高与 textarea 一致），滚动由 gutterRef.scrollTop 同步
-          h('div', { className: 'dbs-editor-gutter', 'aria-hidden': 'true', ref: gutterRef,
+          // 行号：1..N 竖排（white-space:pre 文本块，行高与 textarea 一致），滚动由 transform 同步
+          h('div', { className: 'dbs-editor-gutter', 'aria-hidden': 'true',
             style: { width: gutterWidth + 'px' } },
-            h('div', { className: 'dbs-editor-gutter-inner' },
+            h('div', { className: 'dbs-editor-gutter-inner', ref: gutterInnerRef },
               Array.from({ length: editorLineCount }, (_, i) => i + 1).join('\n')))),
         completion
           ? h('div', { className: 'dbs-editor-mirror', 'aria-hidden': 'true',
